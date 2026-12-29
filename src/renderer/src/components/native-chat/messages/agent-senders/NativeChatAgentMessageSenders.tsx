@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
+import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
 import {
   botItemMailOwner,
   isBotItemMailSource,
@@ -25,7 +26,7 @@ import {
   unnamedSenderLabel,
   useAgentMessageSenderName
 } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
-import { useSenderOpener } from './use-sender-opener'
+import { useAgentMessageSenderOpens } from './native-chat-agent-message-sender-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Link a sender only where its one resolution can open something; otherwise a plain name. */
@@ -135,8 +136,8 @@ function SenderName({
   const t = useTranslate()
   const name = useAgentMessageSenderName(sender, chatWorktreeId, target, dispatchId)
   const label = name ?? unnamedSenderLabel(t)
-  const openSender = useSenderOpener(from, sender, chatWorktreeId, target, dispatchId, name)
-  if (!openSender) {
+  const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
+  if (!opens || !chatWorktreeId) {
     return (
       <span
         className={`min-w-0 truncate ${compact ? 'max-w-fit flex-1 basis-0 px-1.5' : queued ? 'max-w-full px-2' : 'max-w-full px-2.5'}`}
@@ -157,7 +158,9 @@ function SenderName({
           ? label
           : t('components.native-chat.agentMessage.goToAgent', 'Go to agent')
       }
-      onClick={openSender}
+      onClick={() =>
+        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+      }
     >
       <span className="min-w-0 truncate">{label}</span>
       {!queued ? <ArrowUpRight className="size-3" aria-hidden /> : null}
@@ -254,8 +257,8 @@ function RowSenderName({
   title: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSender = useSenderOpener(from, sender, chatWorktreeId, target, dispatchId, name)
-  if (!openSender) {
+  const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
+  if (!opens || !chatWorktreeId) {
     return (
       <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE} title={title}>
         {label}
@@ -270,7 +273,9 @@ function RowSenderName({
       })}
       title={title}
       className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-      onClick={openSender}
+      onClick={() =>
+        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+      }
     >
       {label}
     </button>
@@ -294,8 +299,8 @@ export function SenderChip({
   const t = useTranslate()
   const name = useAgentMessageSenderName(sender, chatWorktreeId, target, dispatchId)
   const label = name ?? unnamedSenderLabel(t)
-  const openSender = useSenderOpener(from, sender, chatWorktreeId, target, dispatchId, name)
-  if (!openSender) {
+  const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
+  if (!opens || !chatWorktreeId) {
     return (
       <SenderTooltip label={label}>
         <span className={NATIVE_CHAT_INLINE_NAME}>{label}</span>
@@ -308,7 +313,9 @@ export function SenderChip({
         type="button"
         aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', { name: label })}
         className={NATIVE_CHAT_INLINE_CHIP}
-        onClick={openSender}
+        onClick={() =>
+          void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+        }
       >
         <span className="min-w-0 truncate">{label}</span>
       </button>

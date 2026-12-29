@@ -2,6 +2,7 @@ import { useContext, useState } from 'react'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { openAgentMessageSender } from '@/lib/agent-session/open/open-agent-message-sender'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
@@ -9,7 +10,7 @@ import {
   type FoldedMailItem
 } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
-import { useSenderOpener } from '../agent-senders/use-sender-opener'
+import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
@@ -39,7 +40,8 @@ export function NativeChatFoldedMailMessageRow({
   const [open, setOpen] = useState(false)
   const resolvedName = useAgentMessageSenderName(item.sender, worktreeId, target)
   const label = isItemMail ? itemLabel : foldedMailSenderLabel(item.sender, resolvedName, fallback)
-  const openSender = useSenderOpener(from, item.sender, worktreeId, target, undefined, resolvedName)
+  const senderOpens = useAgentMessageSenderOpens(item.sender, worktreeId, target)
+  const opens = !isItemMail && senderOpens
   const hasBody = item.body.length > 0
   const bodyShown = hasBody && (open || findActive)
   return (
@@ -80,7 +82,7 @@ export function NativeChatFoldedMailMessageRow({
             />
           )}
         </span>
-        {!isItemMail && openSender ? (
+        {opens && worktreeId ? (
           <button
             type="button"
             aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
@@ -88,7 +90,16 @@ export function NativeChatFoldedMailMessageRow({
             })}
             title={label}
             className="relative shrink-0 rounded-sm font-medium whitespace-nowrap text-chat-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={openSender}
+            onClick={() =>
+              void openAgentMessageSender(
+                from,
+                item.sender,
+                worktreeId,
+                target,
+                undefined,
+                resolvedName
+              )
+            }
           >
             {label}
           </button>

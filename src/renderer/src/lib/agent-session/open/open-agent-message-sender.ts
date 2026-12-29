@@ -1,5 +1,6 @@
 // Open the sender through chat or terminal-handle routes; choose feedback from the answering host’s evidence, never the sender’s address shape.
 
+import { focusSenderTerminal } from './focus-sender-terminal'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
@@ -154,9 +155,7 @@ async function openSender(
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, targetEnvId, {
-      lookupFailure: (failure) => showLookupFailure(failure, name)
-    })
+    await focusSenderTerminal(result, targetEnvId, name)
   }
 }
 
