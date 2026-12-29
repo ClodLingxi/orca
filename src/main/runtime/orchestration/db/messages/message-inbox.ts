@@ -212,11 +212,33 @@ export class MessageInboxStore extends OrchestrationStore {
     return this.getAllMessagesForHandle(toHandle, limit)
   }
 
+  private selectMessageById(id: string, projection: string, joins = '') {
+    return this.db
+      .prepare(`SELECT ${projection} FROM messages ${joins} WHERE messages.id = ?`)
+      .get(id)
+  }
+
+  /** Imported mail has no local pane. Only the recorded sender's Dispatch identifies its server. */
+  getMessageSenderLocation(id: string) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the two link columns are nullable on a missing match.
+    return this.selectMessageById(
+      id,
+      'messages.from_handle, messages.sender_pane_key, link.environment_id, link.peer_fingerprint',
+      `LEFT JOIN message_dispatch_provenance p ON p.message_id = messages.id AND messages.sender_pane_key IS NULL
+       LEFT JOIN remote_dispatches d ON d.dispatch_id = p.dispatch_id AND d.task_id = p.task_id AND d.run_id = messages.run_id
+       LEFT JOIN remote_run_links link ON link.conversation_id = d.conversation_id
+         AND link.environment_id = d.environment_id AND link.run_id = d.run_id AND link.state = 'open'`
+    ) as
+      | (Pick<MessageRow, 'from_handle' | 'sender_pane_key'> & {
+          environment_id: string | null
+          peer_fingerprint: string | null
+        })
+      | undefined
+  }
+
   getMessageById(id: string): MessageRow | undefined {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-    const message = this.db
-      .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
-      .get(id) as MessageRow | undefined
+    const message = this.selectMessageById(id, MESSAGE_COLUMN_LIST) as MessageRow | undefined
     return message ? exposeMessageTimestamps(message) : undefined
   }
 

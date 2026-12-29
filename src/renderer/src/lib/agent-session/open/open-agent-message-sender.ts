@@ -3,6 +3,10 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
+import { cancelPendingChatOpen, watchChatOpenIntent } from './chat-open-intent'
+import { callStructuredSessionParty } from './structured-session-restore'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import {
   activateAiVaultStructuredSession,
@@ -61,6 +65,7 @@ export function openAgentMessageSender(
   const reopen = () =>
     openAgentMessageSender(source, sender, chatWorktreeId, target, dispatchId, name)
   if (resolved.kind === 'located') {
+    cancelPendingChatOpen()
     return openLocatedAgentMessageSender(resolved.location, label, {
       current: () => resolve(useAppStore.getState()),
       reopen
@@ -95,7 +100,7 @@ export function openAgentMessageSender(
     .catch((error: unknown) => {
       // Every answer above shows its own words; one that threw showed none.
       console.warn('[agent-message-sender] opening the sender failed', error)
-      showLookupFailure('unreachable', label)
+      showLookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable', label)
     })
     .finally(() => opensInFlight.delete(key))
   opensInFlight.set(key, opening)
@@ -143,20 +148,58 @@ async function openSender(
     const terminalTarget: RuntimeClientTarget = targetEnvId
       ? { kind: 'environment', environmentId: targetEnvId }
       : { kind: 'local' }
-    if (
-      agentMessageSenderReplacedOnHandle(
-        useAppStore.getState(),
-        sender,
-        executionHostIdForStructuredTarget(terminalTarget),
-        result.handle
-      )
-    ) {
-      toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
-      return
+    const hostId = executionHostIdForStructuredTarget(terminalTarget)
+    const focus = async (handle: string, gone?: () => void) => {
+      if (!handle || handle.startsWith('dispatch:')) {
+        return showAgentPaneUnavailable()
+      }
+      if (agentMessageSenderReplacedOnHandle(useAppStore.getState(), sender, hostId, handle)) {
+        toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
+        return
+      }
+      await focusTerminal(handle, targetEnvId, {
+        gone,
+        sameHostOnly: Boolean(result.environmentId),
+        lookupFailure: (failure) => showLookupFailure(failure, name)
+      })
     }
-    await focusTerminal(result.handle, targetEnvId, {
-      lookupFailure: (failure) => showLookupFailure(failure, name)
-    })
+    if (!result.environmentId) {
+      return focus(result.handle)
+    }
+    const { target, assertCurrent } = captureRuntimeTargetPairing(terminalTarget)
+    const intent = watchChatOpenIntent()
+    try {
+      let gone = false
+      await focus(result.handle, () => {
+        gone = true
+      })
+      if (!gone || intent.moved()) {
+        return
+      }
+      // Only the execution host can resume a released terminal by its handle.
+      const { location } = await callStructuredSessionParty(
+        target,
+        'orchestration.partyOpen',
+        result.handle,
+        []
+      )
+      if (intent.moved()) {
+        return
+      }
+      assertCurrent()
+      if (location?.kind === 'chat') {
+        await openDesktopStructuredSession(
+          { kind: 'sender', party, messageIds: [], displayName: name },
+          { target, locate: async () => ({ location }), allowPairedRedirect: false, retry }
+        )
+      } else if (location?.kind === 'terminal' && !location.environmentId) {
+        await focus(location.handle)
+      } else {
+        showAgentPaneUnavailable()
+      }
+    } finally {
+      intent.stop()
+    }
   }
 }
 

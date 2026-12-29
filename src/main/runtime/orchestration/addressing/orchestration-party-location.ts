@@ -59,15 +59,33 @@ function locateTerminal(
   if (deps.terminalPaneKey(handle) !== null) {
     return { location: { kind: 'terminal', handle } }
   }
+  let paired: OrchestrationPartyLocationResult | undefined
   for (const messageId of messageIds) {
-    const message = deps.db?.inbox.getMessageById(messageId)
-    const paneKey = message?.from_handle === handle ? message.sender_pane_key : null
+    const sender = deps.db?.inbox.getMessageSenderLocation(messageId)
+    if (sender?.from_handle !== handle) {
+      continue
+    }
+    const paneKey = sender.sender_pane_key
     const live = paneKey ? deps.terminalHandleForPaneKey(paneKey) : null
     if (live) {
       return { location: { kind: 'terminal', handle: live } }
     }
+    if (sender.environment_id && sender.peer_fingerprint) {
+      if (
+        paired &&
+        (paired.pairedServer !== sender.environment_id ||
+          paired.pairedServerFingerprint !== sender.peer_fingerprint)
+      ) {
+        return { location: null }
+      }
+      paired = {
+        location: null,
+        pairedServer: sender.environment_id,
+        pairedServerFingerprint: sender.peer_fingerprint
+      }
+    }
   }
-  return { location: null, lost: 'terminal' }
+  return paired ?? { location: null, lost: 'terminal' }
 }
 
 /** Resolve assignee pane, handle, remote attachment or placed worker; absence at a federated Run home never proves worker exit. */
